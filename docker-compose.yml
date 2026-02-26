@@ -1,0 +1,61 @@
+# docker-compose.yml — Orders Microservice Stack
+# =================================================
+# Levanta PostgreSQL 15, NATS y el microservicio de órdenes.
+# Uso: docker compose up --build
+
+services:
+  # ---------------------------------------------------
+  # PostgreSQL 15 — Base de datos de órdenes
+  # ---------------------------------------------------
+  orders-db:
+    image: postgres:15-alpine
+    container_name: orders-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: "post691h*"
+      POSTGRES_DB: orders_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - orders_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ---------------------------------------------------
+  # NATS — Servidor de mensajería
+  # ---------------------------------------------------
+  nats-server:
+    image: nats:latest
+    container_name: nats-server
+    restart: unless-stopped
+    ports:
+      - '4222:4222'  # Client connections
+      - '8222:8222'  # HTTP monitoring
+
+  # ---------------------------------------------------
+  # Orders Service — NestJS Microservice
+  # ---------------------------------------------------
+  orders-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orders-service
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      PORT: 3000
+      DATABASE_URL: "postgresql://postgres:post691h*@orders-db:5432/orders_db?schema=public"
+      NATS_SERVERS: nats://nats-server:4222
+    depends_on:
+      orders-db:
+        condition: service_healthy
+      nats-server:
+        condition: service_started
+
+volumes:
+  orders_pgdata:
